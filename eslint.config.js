@@ -19,6 +19,9 @@ export default antfu({
     'allure-report',
     'reports',
     'cli/legacy/**',
+    // macOS JXA script (osascript -l JavaScript) — JXA globals (ObjC/$) and
+    // osascript's run(argv) entry are not a Node dialect. Excluded from lint.
+    'cli/slack-clip.js',
     '*.min.js',
     // Documentation files (contain code examples that shouldn't be linted)
     '**/*.md',

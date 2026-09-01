@@ -1,72 +1,225 @@
-# Product Backlog Items (PBI)
+# PBI — Jira Integration & QA Workspace
 
-Per-epic and per-story QA workspace shared by `/shift-left-testing`, `/sprint-testing`, `/test-documentation`, and `/test-automation`.
+**Tool:** Jira Cloud (Atlassian)
+**Project Key:** BK
+**Project Name:** Bunkai TMS
+**URL:** https://upexgalaxy69.atlassian.net/
+**Access Method:** acli (CLI primary), Atlassian MCP (fallback)
+**Last Updated:** 2026-07-16
 
-> **This tree is OWNED by `scripts/sync-jira-issues.ts`.** Module = Epic (1:1). **Jira is the source of truth; every `[SYNC]` `.md` here is a read-only cache.** NEVER hand-write a Jira-mirrored file — generate the content, push it to the Jira field (or fallback comment), run the sync, then read the materialized file back. Authoritative tree + ownership rules live in `CLAUDE.md` §9.
+---
 
-## Layout (canonical, Epic-centric)
+## Backlog Location
+
+| Attribute | Value |
+|---|---|
+| Jira Cloud URL | `https://upexgalaxy69.atlassian.net/browse/BK` |
+| Project Key | `BK` |
+| Board Type | **Unknown** — not yet verified (Scrum vs Kanban). Flagged as discovery gap. |
+| Default Sync Scope | Epics + Stories + Bugs (`--types` / `JIRA_SYNC_TYPES` extendable) |
+
+---
+
+## Access Configuration
+
+### Primary: acli (CLI)
+
+```bash
+# Authenticate once per machine
+acli login
+# Uses ATLASSIAN_URL, ATLASSIAN_EMAIL, ATLASSIAN_API_TOKEN from .env
+```
+
+- `acli` is the primary CLI for Jira operations — issue CRUD, transitions, comments, links, sprint/bulk ops.
+- Full syntax + flags in `.claude/skills/acli/references/`.
+
+### Fallback: Atlassian MCP
+
+- OPT-IN only (documented in `docs/mcp/`). Not auto-activated.
+- Used when `acli` cannot perform an operation or richer read access is needed.
+
+### Required Environment Variables
+
+| Variable | Purpose | Source |
+|---|---|---|
+| `ATLASSIAN_URL` | Atlassian site base URL | `.env` |
+| `ATLASSIAN_EMAIL` | Atlassian account email | `.env` |
+| `ATLASSIAN_API_TOKEN` | Atlassian API token | `.env` |
+
+---
+
+## Project Structure
+
+### Issue Types
+
+Standard Jira issue types configured in the BK project:
+
+| Type | Sync | Coverable | Local Dir |
+|---|---|---|---|
+| Epic | `default` | Container | `epics/EPIC-<KEY>-<slug>/` |
+| Story | `default` | Yes | `epics/.../stories/STORY-<KEY>-<slug>/` |
+| Bug | `default` | Yes | `bugs/BUG-<KEY>-<slug>/` |
+| Task | Unknown — not verified | — | — |
+| Sub-task | Unknown — not verified | — | — |
+| Defect | `discovery` | Yes | `defects/` (linked from parent) |
+| Improvement | `optional` | Yes | `improvements/IMPROVEMENT-<KEY>-<slug>/` |
+| Tech Story | `optional` | Yes | `tech-stories/TECHSTORY-<KEY>-<slug>/` |
+| Tech Debt | `optional` | Yes | `tech-debts/TECHDEBT-<KEY>-<slug>/` |
+
+> Task and Sub-task types are flagged as **unverified** — not yet confirmed as present in the BK project.
+
+### Story Workflow States
+
+Canonical workflow for Story issues (from `.agents/jira-required.yaml`):
+
+```
+Backlog → Shift-Left QA → Estimation → Ready For Dev → In Progress → In Review
+                                                                          ↓
+Deployed To Production ← Ready For Release ← QA Approved ← Ready For QA
+                                                                          ↓
+                                                      In Testing → Blocked
+```
+
+**Terminal states:** Deployed To Production (success), Aborted (cancelled).
+**Defect gate:** In Testing → Blocked (when `formal_blocked_gate` is true and the `blocked` status exists).
+
+### State Diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> Backlog
+    Backlog --> Shift_Left_QA: analyze
+    Backlog --> Estimation: ready_to_estimate
+    Shift_Left_QA --> Estimation: estimate
+    Shift_Left_QA --> Backlog: back_from_shift_left_qa
+    Estimation --> Ready_For_Dev: estimated_and_ready_to_work
+    Estimation --> Backlog: back_from_estimation
+    Ready_For_Dev --> In_Progress: start_working
+    In_Progress --> In_Review: pull_request
+    In_Progress --> Ready_For_QA: pushed
+    In_Progress --> Ready_For_Dev: back_from_in_progress
+    In_Review --> Ready_For_QA: deployed
+    Ready_For_QA --> In_Testing: start_testing
+    In_Testing --> QA_Approved: qa_sign_off
+    In_Testing --> Ready_For_QA: back_from_in_test
+    In_Testing --> Blocked: defect_reported
+    QA_Approved --> Ready_For_Release: include_in_release
+    QA_Approved --> In_Testing: back_from_qa_approved
+    Ready_For_Release --> Deployed_To_Production: released
+    Blocked --> In_Progress: fix_defect
+    Blocked --> In_Testing: back_from_blocked
+    Backlog --> Aborted: aborted
+    Shift_Left_QA --> Aborted: aborted
+    Estimation --> Aborted: aborted
+    Ready_For_Dev --> Aborted: aborted
+    Aborted --> Ready_For_Dev: recover
+    Deployed_To_Production --> [*]
+    Aborted --> [*]
+```
+
+### Bug Workflow States
+
+```
+Open → In Progress → In Review → Ready For QA → Closed
+                   ↘ Deferred → In Progress (resume_fix)
+Open → Cannot Reproduce | Duplicated | Rejected | Enhancement | Aborted
+```
+
+---
+
+## Common Queries for QA (JQL)
+
+### Current Sprint — Ready for QA
+
+```jql
+project = BK AND sprint IN openSprints() AND status = "Ready For QA" ORDER BY priority DESC
+```
+
+### Current Sprint — In Testing
+
+```jql
+project = BK AND sprint IN openSprints() AND status = "In Testing" ORDER BY updated DESC
+```
+
+### All Open Bugs
+
+```jql
+project = BK AND issuetype = Bug AND status NOT IN (Closed, Aborted, "Cannot Reproduce", Duplicated, Rejected, Enhancement) ORDER BY priority DESC, created DESC
+```
+
+### My Testing Tasks (assignee)
+
+```jql
+project = BK AND assignee = currentUser() AND status IN ("Ready For QA", "In Testing", "QA Approved", Blocked) ORDER BY updated DESC
+```
+
+### Recently Updated (last 7 days)
+
+```jql
+project = BK AND updated >= -7d ORDER BY updated DESC
+```
+
+### Stories With Open Defects
+
+```jql
+project = BK AND issuetype = Story AND issueLinkType = "is blocked by" ORDER BY priority DESC
+```
+
+---
+
+## Integration with KATA
+
+When `/sprint-testing` fetches a ticket, it invokes:
+
+```bash
+bun run jira:sync-issues get <KEY> --include-comments
+```
+
+This materializes Jira fields into the local PBI tree:
 
 ```
 .context/PBI/
-  epic-tree.md                                   [SYNC] master index
   epics/EPIC-<KEY>-<slug>/
-    epic.md                                       [SYNC]
-    feature-implementation-plan.md                [SYNC ← Jira field / stub]
-    feature-test-plan.md                          [SYNC ← Jira field / stub]
-    module-context.md                             [skill — non-Jira, OK]
-    test-specs/                                   [skill — non-Jira, EPIC level]
-      ROADMAP.md  PROGRESS.md
-      <ID>/ spec.md  automation-plan.md  atc/*.md
+    epic.md                       [SYNC — Jira field content]
+    feature-implementation-plan.md [SYNC — Jira field / stub]
+    feature-test-plan.md          [SYNC — Jira field / stub]
     stories/STORY-<KEY>-<slug>/
-      story.md                                    [SYNC]
-      acceptance-criteria.md  business-rules.md  scope.md  out-of-scope.md
-      workflow.md  mockup.md  implementation-plan.md        [SYNC ← Jira fields / stub]
-      acceptance-test-plan.md  acceptance-test-results.md   [SYNC ← Jira fields / stub]
-      comments.md                                 [SYNC, --include-comments]
-      context.md  test-session-memory.md          [skill — non-Jira, OK]
-      shift-left-refinement.md                    [skill — non-Jira, OK]
-      test-cases/  evidence/                       [skill — non-Jira, OK]
-      acceptance-test-plan.md  acceptance-test-results.md   [SYNC ← Xray Test Plan/Execution desc OVERRIDES Story field, else field, else stub]
-      test-executions/                             [SYNC — only when >1 Execution linked]
-      defects/<PREFIX>-<KEY>-<slug>/               [SYNC — linked defects nested as coverable folders]
-  bugs/BUG-<KEY>-<slug>/                          [SYNC — coverable folder: bug.md + ATP + ATR + test-executions/ + defects/]
-  improvements/IMPROVEMENT-<KEY>-<slug>/          [SYNC — coverable folder: improvement.md + ATP + ATR + …]
-  tech-stories/TECHSTORY-<KEY>-<slug>/            [SYNC — coverable folder: tech-story.md + ATP + ATR + …]
-  tech-debts/TECHDEBT-<KEY>-<slug>/               [SYNC — coverable folder: tech-debt.md + ATP + ATR + …]
-  defects/ tests/                                 [SYNC — standalone defect / test issues]
-  test-plans/ test-executions/ test-sets/ preconditions/   [SYNC — Xray container issues (jira-xray); description holds the ATP/ATR body]
-  shift-left-sessions/<date>/batch-report.md      [skill — non-Jira, OK]
+      story.md                    [SYNC]
+      acceptance-criteria.md      [SYNC]
+      acceptance-test-plan.md     [SYNC — ATP]
+      acceptance-test-results.md  [SYNC — ATR]
+      comments.md                 [SYNC, --include-comments]
+      ...
 ```
 
-Folder naming follows Jira IDs verbatim — `<KEY>` is the Jira issue key, `<slug>` is `kebab-case` from the summary. Epic and Story folders are prefixed `EPIC-` / `STORY-`. Every Story lives under its Epic's `stories/` (Module = Epic, 1:1).
+**Key rules:**
+- `[SYNC]` files are read-only caches — Jira is the source of truth.
+- Skill-authored files (`context.md`, `test-session-memory.md`, `shift-left-refinement.md`, `test-cases/`, `evidence/`) live alongside sync files but are authored locally.
+- Detailed reads (custom fields, ACs, ATP/ATR, comments) route through `bun run jira:sync-issues` — `acli view` returns null for `customfield_*`.
 
-**Default `pull` scope = Epics + Stories + Bugs** (plus optional types via `--types` / `JIRA_SYNC_TYPES`). **Coverable** issues — Story, Bug, Defect, Improvement, Tech Story, Tech Debt — each get their OWN folder containing the issue body (`story.md` / `bug.md` / `improvement.md` / `tech-story.md` / `tech-debt.md` / `defect.md`), `acceptance-test-plan.md` (ATP), `acceptance-test-results.md` (ATR), a `test-executions/` subfolder (only when >1 execution is linked), and a `defects/` subfolder (linked defects nested as coverable folders). Standalone coverable folders live at `bugs/`, `improvements/`, `tech-stories/`, `tech-debts/`. **ATP/ATR source precedence:** a linked Xray Test Plan description (ATP) / Test Execution / Re-Test Execution description (ATR, newest wins) **OVERRIDES** the Story custom-field copy; absent that, the issue custom field; absent that, a Jira comment only with `--include-comments`; otherwise silent. The sync also emits end-of-run **traceability WARNINGS** for ATP/ATR linked via the wrong link type, atypical Defect links, and orphan Defects with no coverable parent.
+---
 
-## `[SYNC]` vs skill-authored
+## Credentials
 
-- **`[SYNC]` files = forbidden to hand-write.** They are overwritten on every sync — **NO file is hard-protected.** A file that mirrors a Jira/Xray field → read the synced copy, never author it locally.
-- **Skill-authored, non-Jira files** (`module-context.md`, `test-specs/`, `context.md`, `test-session-memory.md`, `shift-left-refinement.md`, `test-cases/`, `evidence/`, `shift-left-sessions/`) hold info that is NOT in Jira → author them locally as usual.
+All credentials live in `.env` at the repo root. Never hardcode or guess.
 
-## Jira-first generation contract
+| Variable | Purpose |
+|---|---|
+| `LOCAL_USER_EMAIL` | QA tester email |
+| `STAGING_USER_PASSWORD` | Staging env test-user password |
+| `ATLASSIAN_URL` | Atlassian site URL (`https://upexgalaxy69.atlassian.net/`) |
+| `ATLASSIAN_EMAIL` | Atlassian account email |
+| `ATLASSIAN_API_TOKEN` | Atlassian API token |
 
-Every `[SYNC]` file's content originates in Jira. The flow is always **generate → push to Jira field (or fallback comment) → `jira:sync-issues` → read**:
+---
 
-1. `/shift-left-testing` refines ACs and the ATP DRAFT, writes them to the Story's custom fields (`{{jira.acceptance_criteria}}`, `{{jira.acceptance_test_plan}}`), then syncs.
-2. `/sprint-testing` authors the ATP/ATR and pushes them to the Story fields (jira-native) or the Xray `Test Plan` / `Test Execution` description (jira-xray), then materializes the read-only cache per modality (story-folder `acceptance-test-*.md`, or `.context/PBI/test-plans/` / `test-executions/`).
-3. If a custom field is absent on the instance, the skill writes the content as a structured Jira comment (`## <label>`, per `.agents/jira-required.yaml` → `fallback:`); the sync then emits a pointer stub for that field's `.md`. Never block on a missing field.
+## Discovery Gaps
 
-The **test-specs/** subtree (EPIC level) is `/test-automation`'s own non-Jira working area: `spec.md` (business-level TCs in Gherkin), `automation-plan.md` (KATA components, fixtures, architecture), and `atc/*.md` (per-ATC contracts for complex ATCs). These are authored locally — they are NOT Jira-mirrored.
-
-## Detailed reads go through the sync
-
-Custom-field content (ACs, ATP/ATR, scope, business rules, comments) is **only** read via the sync — `acli view` returns null for `customfield_*`:
-
-- `bun run jira:sync-issues get <KEY> --include-comments` → one issue, ALL custom fields + comments → read the generated `.md`.
-- `bun run jira:sync-issues jql "<query>"` → batch. `pull --epic <KEY>` / `--story <KEY>` → scoped. `pull --sprint <active|closed|>=N|7,8,10>` → sprint-scoped; `pull --types <csv>` → add optional coverable types; `pull --no-defects` → skip defect discovery; `pull --project <KEY>` → override project key.
-- Traceability link-graph (Story↔ATP↔ATR↔TC) + Xray run status stay on `acli` / `xray-cli` — the script only mirrors field content.
-
-## Conventions
-
-- **Prefix**: Jira project key — `{{PROJECT_KEY}}-` (declared in `.agents/project.yaml`).
-- **Names**: kebab-case for file names; `EPIC-` / `STORY-` / `DEFECT-` prefixes on folders per the canonical tree.
-- **Evidence**: `evidence/` holds ephemeral screenshots/logs (gitignored).
+| # | Gap | Impact | Resolution |
+|---|---|---|---|
+| 1 | **Board type unknown** — Scrum vs Kanban not verified | JQL sprint queries assume Scrum; Kanban boards have no sprints, so `openSprints()` returns empty | Verify board type in Jira UI; update this README + affected JQL examples |
+| 2 | **Workflow states not verified** — the story workflow (Backlog → Shift-Left QA → ... → Deployed To Production) is defined in `.agents/jira-required.yaml` but not confirmed to match the actual BK project workflow | Transitions may fail if status names don't match exactly | Run `bun run jira:sync-workflows` to pull the real workflow; reconcile diffs |
+| 3 | **Custom fields not synced** — the sync populates per-field `.md` files (acceptance-criteria.md, scope.md, etc.) but the field-to-slug mapping hasn't been validated against the live BK project | Sync may produce empty stubs or miss fields entirely | Run `bun run jira:check` to audit required/optional field presence |
+| 4 | **Board column mapping unknown** — which columns map to which statuses not verified | Sprint reports and WIP limits may be inaccurate | Inspect board configuration in Jira UI |
+| 5 | **Task and Sub-task issue types unconfirmed** — assumed standard Jira but not verified | Tagging or issue-type filtering may miss items | Verify issue type scheme in Jira administration |
+| 6 | **Xray integration status unknown** — whether the BK project has Xray Test Management enabled has not been verified | TMS modality (jira-xray vs jira-native) affects ATP/ATR artifact routing and CLI tool choice (`bun xray` vs `acli`) | Check installed apps in Jira administration; update modality decision |

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 7,
+  "templateRepo": "upex-galaxy/agentic-qa-boilerplate",
+  "templateCommit": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+  "perComponentCommit": {
+    "skills": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "commands": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "scripts": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "docs": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "cli": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "vscode": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "husky": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "agents-docs": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "claude-config": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "tooling": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689",
+    "env-template": "06f22a35ba95efd9ea9ccdeeb1e7cfd89685b689"
+  },
+  "syncedComponents": [],
+  "ignoreFileSync": {},
+  "packageJsonSync": {},
+  "cliVersion": "7.0",
+  "lastSyncedAt": "2026-06-16T01:17:51.868Z",
+  "variableSystemVersion": 1
+}

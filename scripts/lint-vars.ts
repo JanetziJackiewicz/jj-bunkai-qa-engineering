@@ -95,6 +95,17 @@ const DOC_META_ALLOWLIST: Array<[string, string]> = [
   ['PROJECT_VAR', 'CLAUDE.md'],
   // §3.5 Validate / §Verify checklist: adapt-framework.md documents the {{VAR}} syntax inside vars:check comments
   ['VAR', 'adapt-framework.md'],
+  // .context/infrastructure/backend.md documents the {{VAR}} syntax in the vars:check row
+  ['VAR', 'backend.md'],
+  // resend-cli skill (vendored community) uses triple-brace {{{NAME}}} placeholders —
+  // Resend email-template variables, NOT this repo's {{VAR}} system. The bare {{NAME}}
+  // / {{PLAN}} / {{VAR_NAME}} / {{FIRST_NAME}} / {{PROPERTY}} fragments that the
+  // PROJECT_RE regex captures inside them are documentation, not project vars.
+  ['NAME', 'resend-cli'],
+  ['PLAN', 'resend-cli'],
+  ['VAR_NAME', 'resend-cli'],
+  ['FIRST_NAME', 'resend-cli'],
+  ['PROPERTY', 'resend-cli'],
 ];
 
 // -----------------------------------------------------------------------------
